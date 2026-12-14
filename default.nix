@@ -11,7 +11,7 @@ stdenv.mkDerivation {
     name = "mode-key";
     path = ./.;
     filter = path: type:
-      type == "regular" && builtins.elem (baseNameOf path) [ "Makefile" "mechrevo-mode-key.c" ];
+      type == "regular" && builtins.elem (baseNameOf path) [ "Kbuild" "mechrevo-mode-key.c" ];
   };
 
   nativeBuildInputs = kernel.moduleBuildDependencies;
