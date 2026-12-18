@@ -8,7 +8,12 @@
 #include <linux/platform_profile.h>
 #include <linux/module.h>
 #include <linux/platform_device.h>
+#include <linux/version.h>
 #include <linux/workqueue.h>
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 17, 0)
+#define system_percpu_wq system_wq
+#endif
 
 #define EC_PATH "\\_SB_.PCI0.SBRG.EC0_"
 #define NPCF_PATH "\\_SB_.NPCF"
@@ -214,7 +219,7 @@ static void mode_notify(acpi_handle handle, u32 event, void *data)
 {
 	/* Coalesce a burst into one read after the firmware finishes switching. */
 	if (event == 0xc0)
-		mod_delayed_work(system_wq, &refresh, msecs_to_jiffies(80));
+		mod_delayed_work(system_percpu_wq, &refresh, msecs_to_jiffies(80));
 }
 
 static int __init mode_init(void)
