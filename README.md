@@ -1,4 +1,6 @@
-# mechrevo-mode-key
+# mechrevo-laptop
+
+This project packages power profiles, keyboard lighting and hotkeys for NixOS.
 
 This out-of-tree Linux driver supports the physical power mode button on the
 **MECHREVO JIAOLONG Series (X6xR55xK)**. It reports firmware profiles and,
@@ -123,21 +125,39 @@ and fails if no trees are found or any build fails.
 
 ## NixOS
 
-Place the project next to your configuration as `mechrevo-mode-key/`.
-Build against the kernel selected by the host.
+Import the module from a pinned checkout. Both components are optional.
+The kernel module and DKMS package keep the name `mechrevo-mode-key`.
+The manual and DKMS instructions above cover power profiles only.
 
 ```nix
-{ config, ... }:
 {
-  boot.extraModulePackages = [
-    (config.boot.kernelPackages.callPackage ./mechrevo-mode-key { })
-  ];
-  boot.kernelModules = [ "mechrevo-mode-key" ];
-  boot.extraModprobeConfig = "options mechrevo-mode-key read_only=1";
+  imports = [ ./mechrevo-laptop/nixos.nix ];
+
+  hardware.mechrevo = {
+    enable = true;
+    powerProfiles.enable = true;
+    keyboard.enable = true;
+  };
 }
 ```
 
-Omit the last setting to allow native control on supported firmware.
+The keyboard package builds Uniwill from the selected kernel sources and
+adds the board descriptor when absent. It requires a kernel containing
+`drivers/platform/x86/uniwill`. The reference configuration uses Linux 7.3.9.
+For optional RGB access, set `hardware.mechrevo.keyboard.user` to a local
+user. The executable at `config.hardware.mechrevo.keyboard.colorCommand`
+accepts one quoted color such as `'#3c90ff'` and preserves brightness.
+
+Uniwill enables manual EC control. On this board the mode button then
+emits scan code `b0` on “Uniwill WMI hotkeys”. The power profile module
+maps that event to `XF86Battery`. Bind it to your desktop's power profile
+cycle action. External keyboards keep F14. Without Uniwill, the driver
+continues to follow firmware profile changes directly.
+
+Power profiles enable power-profiles-daemon by default. To use another
+manager, set `services.power-profiles-daemon.enable = false`. This also
+disables the button-only fallback service. To disable EC writes by the
+mode driver, set `boot.extraModprobeConfig = "options mechrevo-mode-key read_only=1";`.
 
 ## Check the active mode
 

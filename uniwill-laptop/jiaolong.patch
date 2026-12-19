@@ -1,0 +1,24 @@
+--- a/uniwill-acpi.c
++++ b/uniwill-acpi.c
+@@ -2860,8 +2860,21 @@
+ 	.kbd_led_max_brightness = 2,
+ };
+ 
++static struct uniwill_device_descriptor jiaolong_x6xr55xk __initdata = {
++	.features = UNIWILL_FEATURE_KEYBOARD_BACKLIGHT,
++	.kbd_led_max_brightness = 4,
++};
++
+ static const struct dmi_system_id uniwill_dmi_table[] __initconst = {
+ 	{
++		.ident = "MECHREVO JIAOLONG Series-X6xR55xK",
++		.matches = {
++			DMI_EXACT_MATCH(DMI_SYS_VENDOR, "MECHREVO"),
++			DMI_EXACT_MATCH(DMI_BOARD_NAME, "JIAOLONG Series-X6xR55xK"),
++		},
++		.driver_data = &jiaolong_x6xr55xk,
++	},
++	{
+ 		.ident = "AiStone X4SP4NAL",
+ 		.matches = {
+ 			DMI_MATCH(DMI_SYS_VENDOR, "AiStone"),
