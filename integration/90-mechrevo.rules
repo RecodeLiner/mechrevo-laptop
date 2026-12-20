@@ -1,0 +1,2 @@
+SUBSYSTEM=="platform", KERNEL=="mechrevo-mode-key", ATTR{control}=="button", ACTION=="add", TAG+="systemd", ENV{SYSTEMD_WANTS}+="mechrevo-profile@$attr{profile}.service"
+SUBSYSTEM=="platform", KERNEL=="mechrevo-mode-key", ATTR{control}=="button", ACTION=="change", ENV{MECHREVO_MODE_CHANGED}=="1", RUN+="/usr/bin/systemctl --no-block start mechrevo-profile@$attr{profile}.service"

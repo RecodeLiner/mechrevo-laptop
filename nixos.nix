@@ -4,17 +4,8 @@ let
   inherit (config.boot) kernelPackages;
   ppd = config.services.power-profiles-daemon;
   led = "uniwill:multicolor:kbd_backlight";
-  setColor = pkgs.writeShellScript "mechrevo-keyboard-color" ''
-    set -eu
-    cd /sys/class/leds/${led}
-    read -r channels < multi_index
-    [[ $channels == "red green blue" ]]
-    [[ $1 =~ ^#[[:xdigit:]]{6}$ ]]
-    # Uniwill uses 0..50 per channel. Preserve the current brightness.
-    printf '%d %d %d\n' "$(( (16#''${1:1:2} * 50 + 127) / 255 ))" \
-      "$(( (16#''${1:3:2} * 50 + 127) / 255 ))" \
-      "$(( (16#''${1:5:2} * 50 + 127) / 255 ))" > multi_intensity
-  '';
+  setColor = pkgs.writeShellScript "mechrevo-keyboard-color"
+    (builtins.readFile ./integration/mechrevo-keyboard-color);
 in
 {
   options.hardware.mechrevo = {
@@ -51,18 +42,14 @@ in
       services.power-profiles-daemon.enable = lib.mkDefault true;
 
       # Uniwill switches the EC to manual control. Only remap its mode button.
-      services.udev.extraHwdb = ''
-        evdev:name:Uniwill WMI hotkeys:dmi:*:svnMECHREVO:*:rnJIAOLONGSeries-X6xR55xK:*
-         KEYBOARD_KEY_b0=battery
-      '';
+      services.udev.extraHwdb = builtins.readFile ./integration/90-mechrevo.hwdb;
     })
 
     # The native platform profile interface needs no userspace bridge.
     (lib.mkIf (cfg.powerProfiles.enable && ppd.enable) {
-      services.udev.extraRules = ''
-        SUBSYSTEM=="platform", KERNEL=="mechrevo-mode-key", ATTR{control}=="button", ACTION=="add", TAG+="systemd", ENV{SYSTEMD_WANTS}+="mechrevo-profile@$attr{profile}.service"
-        SUBSYSTEM=="platform", KERNEL=="mechrevo-mode-key", ATTR{control}=="button", ACTION=="change", ENV{MECHREVO_MODE_CHANGED}=="1", RUN+="${pkgs.systemd}/bin/systemctl --no-block start mechrevo-profile@$attr{profile}.service"
-      '';
+      services.udev.extraRules = builtins.replaceStrings
+        [ "/usr/bin/systemctl" ] [ "${pkgs.systemd}/bin/systemctl" ]
+        (builtins.readFile ./integration/90-mechrevo.rules);
 
       systemd.services."mechrevo-profile@" = {
         description = "Apply Mechrevo firmware profile %i";

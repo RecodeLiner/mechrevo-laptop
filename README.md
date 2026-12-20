@@ -1,6 +1,7 @@
 # mechrevo-laptop
 
-This project packages power profiles, keyboard lighting and hotkeys for NixOS.
+Linux power profiles, keyboard lighting and hotkeys for Mechrevo laptops.
+Use Make or DKMS on Linux, or import the NixOS module.
 
 This out-of-tree Linux driver supports the physical power mode button on the
 **MECHREVO JIAOLONG Series (X6xR55xK)**. It reports firmware profiles and,
@@ -45,71 +46,82 @@ The driver source previously built on Linux 7.3.8. Check other kernels
 with `make check` before installing. A successful build only checks the
 kernel API, not hardware compatibility.
 
-Choose one installation method. Use DKMS for automatic rebuilds on
-distributions with DKMS kernel hooks, or use the NixOS package on NixOS.
+## Choose components
+
+The default build produces `mechrevo-mode-key` only. If your kernel's
+Uniwill driver already supports this board, use that driver for keyboard
+lighting. Otherwise, add `WITH_UNIWILL=1` to build a replacement module.
+This copies the kernel's Uniwill sources and applies the board descriptor
+only when missing. The original source tree stays unchanged.
+
+The optional build needs GNU Make, patch and the matching Linux sources
+containing `drivers/platform/x86/uniwill`. Headers alone may omit them.
+Set `KSRC` to the source root or provide the tree alongside the kernel
+build directory as `source`, in the build tree itself, or at
+`/usr/src/linux-<kernel-release>`. For DKMS, provide a matching tree for
+each kernel before its build hook runs. A built-in Uniwill driver
+(`CONFIG_UNIWILL_LAPTOP=y`) cannot be replaced this way.
+
+Choose one installation method below. If the kernel requires signed
+modules, configure signing with a trusted key before loading them.
+Check installation logs for signing errors even if Make succeeds.
 
 ## DKMS
 
-Install the tools and headers for your kernel. Examples for standard kernels:
-
-### Arch Linux
-
-```sh
-sudo pacman -S --needed base-devel dkms linux-headers
-```
-
-For the LTS kernel use `linux-lts-headers`. If the installed headers are for
-a newer kernel, boot that kernel before testing.
-
-### Ubuntu and Debian
+Install DKMS, build tools and matching kernel development files. From the
+checkout, stage both source packages and register them independently.
+For power profiles alone, omit `WITH_UNIWILL=1` and the last two commands.
 
 ```sh
-sudo apt update
-sudo apt install build-essential dkms "linux-headers-$(uname -r)"
+sudo make install-dkms-source WITH_UNIWILL=1
+sudo dkms add -m mechrevo-mode-key -v 0.1.0
+sudo dkms install -m mechrevo-mode-key -v 0.1.0 -k "$(uname -r)"
+sudo dkms add -m mechrevo-uniwill -v 0.1.0
+sudo dkms install -m mechrevo-uniwill -v 0.1.0 -k "$(uname -r)"
 ```
 
-Keep the matching headers metapackage installed for future kernel updates.
-
-### Fedora
-
-```sh
-sudo dnf install dkms gcc make elfutils-libelf-devel "kernel-devel-$(uname -r)"
-```
-
-### Register and install
-
-Run these commands from the project root. Copy only the build inputs into
-the DKMS source directory. Use a new package version for changed sources.
-
-```sh
-sudo install -d /usr/src/mechrevo-mode-key-0.1.0
-sudo install -m 644 dkms.conf Kbuild Makefile mechrevo-mode-key.c /usr/src/mechrevo-mode-key-0.1.0/
-sudo dkms add mechrevo-mode-key/0.1.0
-sudo dkms install mechrevo-mode-key/0.1.0 -k "$(uname -r)"
-dkms status mechrevo-mode-key/0.1.0
-```
-
-With Secure Boot, the kernel must trust the module signing key.
-For an initial test with the module unloaded, run
-`sudo modprobe mechrevo-mode-key read_only=1`. This parameter applies to
-that load only. See [Check the active mode](#check-the-active-mode).
-
-To remove the DKMS registration and its builds, unload the driver if loaded,
-then run `sudo dkms remove mechrevo-mode-key/0.1.0 --all`.
+Skip `dkms add` for packages already registered at that version.
+Check `dkms status`. To unregister a component, run
+`sudo dkms remove -m NAME -v 0.1.0 --all` with its package name.
 
 ## Manual build
 
 ```sh
-make
-modinfo ./mechrevo-mode-key.ko
-sudo make install
+make WITH_UNIWILL=1 KSRC=/path/to/linux
+sudo make install WITH_UNIWILL=1 KSRC=/path/to/linux
 sudo depmod -a
-sudo modprobe mechrevo-mode-key read_only=1
-make clean
 ```
 
-For another prepared kernel tree, use `make KDIR=/path/to/build`.
-Manual installations must be rebuilt after kernel updates.
+For power profiles alone run `make` and `sudo make install` without
+the two variables. Set `KDIR` to select a prepared kernel build tree.
+Repeat after kernel updates. Use `make clean` to remove build products.
+
+## Desktop integration on systemd systems
+
+```sh
+sudo make install-integration
+sudo systemd-hwdb update
+sudo udevadm control --reload
+sudo systemctl daemon-reload
+```
+
+Reboot to pick up the replacement driver and keyboard mapping. For an
+initial power driver test run `sudo modprobe mechrevo-mode-key read_only=1`.
+To load it on future boots, add `mechrevo-mode-key` to a file ending in
+`.conf` under `/etc/modules-load.d/`. Persist any desired module options
+separately under `/etc/modprobe.d/`. Use `modinfo -n uniwill-laptop` to
+check which keyboard module will load.
+
+The integration target installs a hwdb mapping, a udev rule, a systemd
+template for the button-only fallback and an RGB utility. The fallback
+expects power-profiles-daemon and `/usr/bin/powerprofilesctl`. With Uniwill in
+manual mode, bind `XF86Battery` to your desktop's profile cycle action.
+Without a binding the key alone will not cycle profiles. To change
+the keyboard color run `sudo /usr/local/bin/mechrevo-keyboard-color '#3c90ff'`.
+
+All three Make installation targets support staging. Use `DESTDIR` for
+integration and DKMS sources, and Kbuild's `INSTALL_MOD_PATH` for modules.
+The integration defaults are `PREFIX=/usr/local` and `SYSCONFDIR=/etc`.
 
 ## Check multiple kernels
 
@@ -126,8 +138,6 @@ and fails if no trees are found or any build fails.
 ## NixOS
 
 Import the module from a pinned checkout. Both components are optional.
-The kernel module and DKMS package keep the name `mechrevo-mode-key`.
-The manual and DKMS instructions above cover power profiles only.
 
 ```nix
 {
@@ -176,4 +186,5 @@ Press the mode button and read the profile again. The reported values are
 
 ## License
 
-GPL-2.0-only. See [LICENSE](LICENSE).
+The mode driver is GPL-2.0-only. See [LICENSE](LICENSE). The Uniwill
+sources from Linux retain their own SPDX notices.
